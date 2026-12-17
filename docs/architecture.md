@@ -27,7 +27,7 @@ graph TD
         EXT -->|Sync Rules & Heartbeat| API[REST API v1 Gateway\n/api/v1/extension/*]
         AGENT -->|Sync Policy & Audit Events| API
         PORTAL[Officer & Head of Institution Portal\nReact 19 + TanStack Query] -->|Management & Analytics| API
-        API --> DB[(PostgreSQL 17 Database\nMulti-Tenant RLS & Schema)]
+        API --> DB[(PostgreSQL 17 Database\nTenant scopes and optional request RLS)]
         API --> AI[County Domain Classifier / AI Advisor]
     end
 ```
@@ -69,3 +69,20 @@ graph TD
 1. **Foreign Key Boundaries**: Composite foreign keys enforce that devices, learners, and laboratory assignments never cross institution boundaries.
 2. **Service Token Scoping**: Sanctum tokens issued to agent or extension clients are tied to a specific `institution_id` with `telemetry:write` permissions and cannot access portal admin APIs.
 3. **Audit Trail Immutability**: All security actions, policy exceptions, and login attempts produce tamper-evident `audit_logs` records. Sensitive inputs (such as student PINs) are filtered and never persisted in log payloads.
+
+
+### PostgreSQL request isolation
+
+Migrations install database row policies on operational tables in addition to Eloquent
+scopes and composite tenant foreign keys. The request guard is opt-in until a
+DBA provisions and activates the non-owner, NOBYPASSRLS role `safernet_request` (see
+`database/postgresql/provision-request-role.sql`). With
+`SAFERNET_POSTGRES_REQUEST_RLS=true`, authenticated requests use that role and
+transaction-local, server-derived scope. Missing context returns no operational
+rows, and a write to another school's scope is denied.
+
+This is defence-in-depth against accidental unscoped queries, not independent
+database credentials per school. Account authentication, global policy
+administration, migrations and trusted background jobs still use their existing
+application authorization or owner context. Do not enable until verified on a
+staging database; do not grant the scoped role ownership, SUPERUSER or BYPASSRLS.

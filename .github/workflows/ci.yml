@@ -44,6 +44,7 @@ jobs:
       DB_DATABASE: safernet_testing
       DB_USERNAME: safernet_app
       DB_PASSWORD: safernet_ci_only
+      SAFERNET_RLS_TESTS: 1
 
     steps:
       - uses: actions/checkout@v4

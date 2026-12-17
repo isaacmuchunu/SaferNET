@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Support\Tenancy\PostgresTenantScope;
 use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
@@ -29,6 +30,10 @@ class ResolveTenantContext
             'subcounty_id' => $principal->subcounty_id,
             'institution_id' => $principal->institution_id,
         ]);
+
+        if (config('deployment.postgres_request_rls')) {
+            return app(PostgresTenantScope::class)->run($principal, fn () => $next($request));
+        }
 
         return $next($request);
     }

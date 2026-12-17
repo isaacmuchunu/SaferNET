@@ -2,6 +2,10 @@
 
 return [
 
+    // Enable only after provisioning the non-owner safernet_request role.
+    // When enabled, failure to assume that role fails the request closed.
+    'postgres_request_rls' => (bool) env('SAFERNET_POSTGRES_REQUEST_RLS', false),
+
     /*
     |--------------------------------------------------------------------------
     | Component freshness
