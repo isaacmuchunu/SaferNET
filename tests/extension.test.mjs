@@ -143,3 +143,16 @@ test('session control rejects messages from a content script', async () => {
   assert.equal(result.success, false);
   assert.equal(w.requests.length, 0);
 });
+
+test('new and previously queued telemetry contain only a site origin and no title or query', async () => {
+  const prior = { event: { event_uuid: 'legacy', learner_session_id: null, url: 'https://old.example/secret?key=private#fragment', domain: 'old.example', metadata: { page_title: 'Private' }, occurred_at: '2026-10-14T10:00:00Z' }, attempts: 0, next_attempt_at: Date.now() + 10000 };
+  const w = worker({ telemetry_queue: [prior] });
+  await w.run("queueTelemetry('https://lesson.test/private?token=secret#fragment')");
+  const queue = w.state.telemetry_queue;
+  assert.equal(queue.length, 2);
+  assert.equal(queue[0].event.url, 'https://old.example');
+  assert.equal(queue[1].event.url, 'https://lesson.test');
+  assert.equal(queue[0].event.metadata, null);
+  assert.equal(queue[1].event.metadata, null);
+  assert.ok(!JSON.stringify(queue).includes('secret'));
+});

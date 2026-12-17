@@ -52,6 +52,18 @@ class RecordWebEvent
 
             $data = $this->validatePolicyReferences($data, $session);
 
+            // Browsing records concern named children. Retain the site origin
+            // and policy context, not private paths, query strings, fragments,
+            // credentials, page titles, or arbitrary client metadata.
+            $url = parse_url($data['url']);
+            if ($url === false || ! isset($url['scheme'], $url['host'])) {
+                throw ValidationException::withMessages(['url' => 'The web event must identify a valid site.']);
+            }
+            $domain = strtolower(rtrim($url['host'], '.'));
+            $data['url'] = strtolower($url['scheme']).'://'.$domain;
+            $data['domain'] = $domain;
+            $data['metadata'] = null;
+
             $event = WebEvent::create($data + [
                 'institution_id' => $session->institution_id,
                 'learner_id' => $session->learner_id,

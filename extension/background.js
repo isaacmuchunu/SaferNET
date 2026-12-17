@@ -41,6 +41,14 @@ async function startUp() {
   await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   await chrome.storage.managed.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   await chrome.storage.local.remove(['apiBaseUrl', 'token', 'device_id', 'workstation_id', 'laboratory_id', 'learner_session_pinned']);
+  await withQueueLock(async () => {
+    const { telemetry_queue: queue = [], telemetry_dropped: dropped = 0 } =
+      await chrome.storage.local.get(['telemetry_queue', 'telemetry_dropped']);
+    const clean = queue.map(minimiseQueuedEvent).filter(Boolean);
+    await chrome.storage.local.set({
+      telemetry_queue: clean, telemetry_dropped: dropped + queue.length - clean.length
+    });
+  });
   await expireFocus();
   await ensureAlarms();
   await syncPoliciesFromDatabase();
@@ -312,7 +320,7 @@ const PAGE_VIEW_DEBOUNCE_MS = 4000;
  * learner's history — the opposite of what happened, in the record most likely
  * to be read back during a safeguarding conversation.
  */
-function recordPageView(tabId, url, title) {
+function recordPageView(tabId, url) {
   // Claimed synchronously, before any await. onUpdated and onActivated fire for
   // the same navigation within milliseconds of each other; checking after an
   // await lets both pass the guard and record the page twice.
@@ -325,14 +333,14 @@ function recordPageView(tabId, url, title) {
 
   lastPageView.set(tabId, { url, at: now });
 
-  return storePageView(url, title);
+  return storePageView(url);
 }
 
-async function storePageView(url, title) {
+async function storePageView(url) {
   const config = await chrome.storage.local.get(['blocked_domains', 'allowed_domains']);
   if (policyBlocks(url, config)) return;
 
-  await queueTelemetry(url, title);
+  await queueTelemetry(url);
 }
 
 chrome.tabs.onRemoved.addListener((tabId) => lastPageView.delete(tabId));
@@ -349,16 +357,16 @@ chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
       const focusUrl = new URL(focus.url);
       if (destination.origin !== focusUrl.origin) {
         // Queued, never awaited: the redirect must not wait on the network.
-        queueTelemetry(details.url, '', 'restrict', 'Classroom focus mode');
+        queueTelemetry(details.url, 'restrict', 'Classroom focus mode');
         await chrome.tabs.update(details.tabId, { url: focusUrl.href });
         return;
       }
     }
 
     if (policyBlocks(details.url, config)) {
-      queueTelemetry(details.url, '', 'block', 'County policy domain block');
+      queueTelemetry(details.url, 'block', 'County policy domain block');
       const blockUrl = chrome.runtime.getURL('blocked.html')
-        + `?url=${encodeURIComponent(details.url)}&category=Restricted+Domain&rule=County+Policy+Block`;
+        + `?url=${encodeURIComponent(destination.origin)}&category=Restricted+Domain&rule=County+Policy+Block`;
       await chrome.tabs.update(details.tabId, { url: blockUrl });
     }
   } catch (_) {
@@ -369,13 +377,13 @@ chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
   try {
     const tab = await chrome.tabs.get(tabId);
-    if (isWebUrl(tab.url)) await recordPageView(tabId, tab.url, tab.title || '');
+    if (isWebUrl(tab.url)) await recordPageView(tabId, tab.url);
   } catch (_) {}
 });
 
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   if (changeInfo.status === 'complete' && isWebUrl(tab.url)) {
-    await recordPageView(tabId, tab.url, tab.title || '');
+    await recordPageView(tabId, tab.url);
   }
 });
 
@@ -386,7 +394,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
  * it survives a failed request, a network outage and a service-worker restart.
  * Nothing here waits on the network, which is what keeps enforcement prompt.
  */
-async function queueTelemetry(url, title, action = 'allow', reason = 'Learner navigation captured by SaferNET Shield') {
+async function queueTelemetry(url, action = 'allow', reason = 'Learner navigation captured by SaferNET Shield') {
   if (sessionTransition) return;
   try {
     const config = await apiConfig();
@@ -400,7 +408,7 @@ async function queueTelemetry(url, title, action = 'allow', reason = 'Learner na
       // was signed in when it happened; resolving the session on flush would
       // hand one learner's browsing to whoever signed in next.
       learner_session_id: positiveInteger(config.learner_session_id),
-      url,
+      url: destination.origin,
       domain: destination.hostname,
       request_kind: 'top_level',
       action,
@@ -408,10 +416,7 @@ async function queueTelemetry(url, title, action = 'allow', reason = 'Learner na
       severity: action === 'block' ? 'medium' : 'low',
       reason,
       occurred_at: new Date().toISOString(),
-      metadata: {
-        page_title: title,
-        workstation_id: config.workstation_id || null
-      }
+      metadata: null
     };
 
     await withQueueLock(async () => {
@@ -440,6 +445,18 @@ async function queueTelemetry(url, title, action = 'allow', reason = 'Learner na
  * rejected outright is dropped, because retrying it forever would block
  * everything behind it.
  */
+function minimiseQueuedEvent(entry) {
+  try {
+    const url = new URL(entry.event.url);
+    if (!isWebUrl(url.href)) return null;
+    return { ...entry, event: {
+      ...entry.event, url: url.origin, domain: url.hostname, metadata: null
+    } };
+  } catch {
+    return null;
+  }
+}
+
 async function flushTelemetryQueue() {
   return withQueueLock(async () => {
     const { telemetry_queue: queue = [] } = await chrome.storage.local.get(['telemetry_queue']);
@@ -456,7 +473,12 @@ async function flushTelemetryQueue() {
     let dropped = 0;
     let lastError = null;
 
-    for (const entry of queue) {
+    for (const queued of queue) {
+      const entry = minimiseQueuedEvent(queued);
+      if (!entry) {
+        dropped++;
+        continue;
+      }
       if (entry.next_attempt_at > now) {
         remaining.push(entry);
         continue;
@@ -612,7 +634,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // events — sending it straight to the queue skipped the policy check and the
   // per-tab debounce, so every ordinary page load was recorded twice.
   if (message?.action === 'PAGE_VIEW_TELEMETRY') {
-    recordPageView(sender.tab?.id ?? -1, message.url, message.title || '');
+    recordPageView(sender.tab?.id ?? -1, message.url);
     sendResponse({ queued: true });
     return true;
   }

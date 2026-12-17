@@ -19,8 +19,8 @@ SaferNET is built to adhere to statutory and regulatory requirements for educati
   - Learner rate limit: Prevents coordinated brute-forcing across multiple machines.
 
 ### 2.2 Telemetry Minimization
-- The platform records top-level navigational events (`domain`, `action`, `occurred_at`, `category`, `learner_id`).
-- Intrusive payloads, form submissions, query strings containing credentials, and private communication contents are never collected or transmitted.
+- The platform records minimized top-level navigational events (`domain`, `action`, `occurred_at`, `category`, `learner_id`).
+- New browsing telemetry is reduced to the HTTP(S) origin and domain before being queued by the extension and again before database insertion. Paths, credentials, query strings, fragments, page titles, referrers and arbitrary event metadata are discarded. Previously retained database records must be reviewed and redacted under the institution’s approved retention and incident-evidence procedure; a software upgrade cannot retroactively erase every historical copy or backup.
 
 ---
 
