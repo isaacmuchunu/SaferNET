@@ -40,6 +40,20 @@
       </div>
     </div>
 
+    <section class="session-panel" aria-labelledby="session-heading">
+      <h4 id="session-heading">Learner session</h4>
+      <p id="session-status" role="status" aria-live="polite">Checking session…</p>
+      <form id="learner-sign-in" hidden>
+        <label for="learner-number">Learner number</label>
+        <input id="learner-number" type="text" maxlength="100" required autocomplete="off">
+        <label for="learner-pin">Learner PIN</label>
+        <input id="learner-pin" type="password" minlength="4" maxlength="20" required autocomplete="off">
+        <button type="submit" class="btn" id="learner-submit">Sign in</button>
+      </form>
+      <button type="button" class="btn btn-ghost" id="learner-sign-out" hidden>Sign out</button>
+      <p id="session-feedback" role="status" aria-live="polite"></p>
+    </section>
+
     <div class="footer">
       <button id="sync-now-btn" class="btn btn-sm">Sync Policy</button>
       <button id="open-settings-btn" class="btn btn-sm btn-ghost">Settings</button>

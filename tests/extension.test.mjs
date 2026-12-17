@@ -120,3 +120,26 @@ test('compiler contract accepts Google, Bing and YouTube restricted-mode rules t
   assert.equal(w.rules().length, 3);
   assert.equal(w.rules()[2].action.type, 'modifyHeaders');
 });
+
+test('learner sign-in and sign-out use managed identity and never persist PINs', async () => {
+  const w = worker();
+  w.response({ session: { id: 42, learner_name: 'Test learner', started_at: '2026-10-14T10:00:00Z' } });
+  const result = await w.run("changeLearnerSession('sign-in', 'L-42', '1234')");
+  assert.equal(result.success, true);
+  assert.equal(w.state.learner_session_id, 42);
+  assert.equal(w.requests[0].url, 'https://school.test/api/v1/extension/sign-in');
+  assert.equal(JSON.parse(w.requests[0].options.body).learner_number, 'L-42');
+  assert.ok(!JSON.stringify(w.state).includes('1234'));
+  w.response({ ended: 1 });
+  assert.equal((await w.run("changeLearnerSession('sign-out')")).success, true);
+  assert.equal(w.state.learner_session_id, null);
+  assert.ok(w.requests.some(request => request.url.endsWith('/extension/sign-out')));
+});
+
+test('session control rejects messages from a content script', async () => {
+  const w = worker();
+  let result;
+  w.listeners.message({ action: 'LEARNER_SIGN_OUT' }, { url: 'https://lesson.test/' }, value => { result = value; });
+  assert.equal(result.success, false);
+  assert.equal(w.requests.length, 0);
+});

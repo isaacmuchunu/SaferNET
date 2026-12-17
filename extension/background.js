@@ -172,7 +172,10 @@ async function syncPoliciesFromDatabase() {
  * the options page, and a learner change must be picked up on its own. Enrollment and
  * session attribution are controlled by the administrator and server.
  */
+let sessionTransition = false;
+
 async function refreshLearnerSession() {
+  if (sessionTransition) return;
   try {
     const config = await apiConfig();
     if (!config.device_id && !config.workstation_id) return;
@@ -184,7 +187,7 @@ async function refreshLearnerSession() {
     const data = await apiFetch(`/extension/session${query}`);
     const resolved = data.session?.id ?? null;
 
-    if (resolved !== (config.learner_session_id ?? null)) {
+    if (!sessionTransition && resolved !== (config.learner_session_id ?? null)) {
       await chrome.storage.local.set({
         learner_session_id: resolved,
         learner_session_started_at: data.session?.started_at ?? null,
@@ -384,6 +387,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
  * Nothing here waits on the network, which is what keeps enforcement prompt.
  */
 async function queueTelemetry(url, title, action = 'allow', reason = 'Learner navigation captured by SaferNET Shield') {
+  if (sessionTransition) return;
   try {
     const config = await apiConfig();
     const destination = new URL(url);
@@ -526,7 +530,74 @@ function sessionFor(event, currentSession, sessionStartedAt) {
   return Date.parse(event.occurred_at) >= sessionStartedAt ? currentSession : UNATTRIBUTABLE;
 }
 
+
+async function changeLearnerSession(action, learnerNumber, pin) {
+  if (sessionTransition) return { success: false, message: 'Another session change is in progress.' };
+  sessionTransition = true;
+  try {
+    if (action === 'sign-in') {
+      if (typeof learnerNumber !== 'string' || !learnerNumber.trim() || learnerNumber.length > 100
+          || typeof pin !== 'string' || pin.length < 4 || pin.length > 20) {
+        return { success: false, message: 'Enter your learner number and assigned PIN.' };
+      }
+      // The enrollment middleware supplies device identity. The PIN is
+      // transmitted only over the managed API and is never written to storage.
+      const data = await apiFetch('/extension/sign-in', {
+        method: 'POST',
+        body: JSON.stringify({ learner_number: learnerNumber.trim(), pin })
+      });
+      if (!positiveInteger(data.session?.id) || !Number.isFinite(Date.parse(data.session?.started_at))) {
+        throw new Error('The server did not return an authenticated session.');
+      }
+      await chrome.storage.local.set({
+        learner_session_id: data.session.id,
+        learner_session_started_at: data.session.started_at,
+        learner_name: data.session.learner_name ?? null,
+        session_reason: null
+      });
+    } else {
+      await apiFetch('/extension/sign-out', { method: 'POST', body: JSON.stringify({}) });
+      await chrome.storage.local.set({
+        learner_session_id: null, learner_session_started_at: null,
+        learner_name: null, session_reason: 'no_open_session'
+      });
+    }
+    // Apply the newly authenticated learner group's policy without waiting for
+    // the next scheduled sync. A sync failure retains the previous rules.
+    await syncPoliciesFromDatabase();
+    return { success: true };
+  } catch (error) {
+    return { success: false, message: error.status === 429
+      ? 'Too many attempts. Please wait and try again.'
+      : 'The session could not be changed. Check the connection and try again.' };
+  } finally {
+    sessionTransition = false;
+  }
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (['LEARNER_SIGN_IN', 'LEARNER_SIGN_OUT', 'LEARNER_SESSION_STATUS'].includes(message?.action)) {
+    // A web page's content script is not a trusted session-control surface.
+    if (sender.url !== chrome.runtime.getURL('popup.html')) {
+      sendResponse({ success: false, message: 'Open SaferNET Shield to manage your session.' });
+      return true;
+    }
+
+    (async () => {
+      if (message.action === 'LEARNER_SESSION_STATUS') {
+        await refreshLearnerSession();
+        const state = await chrome.storage.local.get(['learner_session_id', 'learner_name', 'session_reason']);
+        sendResponse({ success: true, signedIn: Boolean(state.learner_session_id), learnerName: state.learner_name });
+      } else {
+        sendResponse(await changeLearnerSession(
+          message.action === 'LEARNER_SIGN_IN' ? 'sign-in' : 'sign-out',
+          message.learnerNumber, message.pin
+        ));
+      }
+    })().catch(() => sendResponse({ success: false, message: 'Session status unavailable.' }));
+    return true;
+  }
+
   if (message?.action === 'FORCE_SYNC_POLICY') {
     (async () => {
       const result = await syncPoliciesFromDatabase();
