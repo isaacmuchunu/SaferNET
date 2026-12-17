@@ -27,13 +27,13 @@ SaferNET is built to adhere to statutory and regulatory requirements for educati
 ## 3. Network & System Security
 
 ### 3.1 Cryptographic Transport
-- All API interactions between endpoints (Agent, Extension) and central servers enforce TLS 1.3 encryption.
-- Direct database connections utilize PostgreSQL SSL verification.
+- Managed endpoint clients require HTTPS for remote APIs; negotiated TLS versions depend on the approved server configuration. Enforce the required protocol version at the reverse proxy and verify it in staging.
+- Configure certificate-verified PostgreSQL TLS for remote database connections; deployment defaults alone do not establish verification.
 
 ### 3.2 Endpoint Privilege Separation
 - The Windows Service runs under the local `NT AUTHORITY\SYSTEM` account.
 - Configuration files (`appsettings.json`) holding API tokens are protected with restrictive Windows ACLs (`SYSTEM:F`, `Administrators:F`), preventing unprivileged student accounts from reading credentials.
 
 ### 3.3 Multi-Tenant Isolation
-- Strict database constraints guarantee that no school can view another institution's devices, learners, or telemetry.
+- Application query scopes and authorization are reinforced by composite database constraints. The optional non-owner request RLS role adds a database guard for operational learner/device records. Verify it in staging before enabling; it is not tenant-specific credentials or a substitute for authorization.
 - County officers possess designated read/audit scopes with detailed audit logging for every policy change.
