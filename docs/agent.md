@@ -4,7 +4,7 @@
 
 The **SaferNET Windows Endpoint Agent** (`SaferNet.Agent.exe`) is an unattended Windows Service written in native **.NET 10**. 
 
-While browser extensions can be removed or bypassed if a learner boots an alternate browser, portable app, or terminal command, the Endpoint Agent enforces digital safeguarding policies at the **operating system network transport level**. By binding to the local loopback adapter (`127.0.0.1:53`), all outbound DNS lookups from any application on the workstation pass through the SaferNET filter before network resolution.
+While browser extensions can be removed or bypassed if a learner boots an alternate browser, portable app, or terminal command, the Endpoint Agent enforces digital safeguarding policies at the **operating system network transport level**. By binding to the local loopback adapter (`127.0.0.1:53`), applications using the configured operating-system resolver send lookups through SaferNET. It is not a general network inspection or application-control engine.
 
 ---
 
@@ -91,3 +91,19 @@ To restore the workstation to its original network state:
 .\uninstall.ps1 -RestoreDns
 ```
 The script stops and removes the Windows Service, deletes binaries, and faithfully restores previous static or DHCP DNS settings from `dns-backup.json`.
+
+
+### Managed Chrome DNS and enforcement boundary
+
+Installing with both `-ConfigureDns` and `-ForceInstallExtension` sets Chrome's
+machine-level `DnsOverHttpsMode` to `off`, so managed Chrome uses the system DNS
+resolver. The original value (or absence) is stored before changing Chrome
+policy; upgrades retain it and uninstall restores it if the SaferNET setting
+still owns the value.
+
+This does not control arbitrary clients, every encrypted resolver, direct IP
+connections, newly attached adapters, or every IPv6 network configuration.
+Use approved school gateway/MDM/application-control policies to require the
+managed resolver, prevent unauthorized network tools and restrict unmanaged
+applications. Validate these controls, the DNS restoration path, and real
+Chrome policy on a disposable Windows machine before any school deployment.

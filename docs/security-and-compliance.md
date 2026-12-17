@@ -19,21 +19,21 @@ SaferNET is built to adhere to statutory and regulatory requirements for educati
   - Learner rate limit: Prevents coordinated brute-forcing across multiple machines.
 
 ### 2.2 Telemetry Minimization
-- The platform records top-level navigational events (`domain`, `action`, `occurred_at`, `category`, `learner_id`).
-- Intrusive payloads, form submissions, query strings containing credentials, and private communication contents are never collected or transmitted.
+- The platform records minimized top-level navigational events (`domain`, `action`, `occurred_at`, `category`, `learner_id`).
+- New browsing telemetry is reduced to the HTTP(S) origin and domain before being queued by the extension and again before database insertion. Paths, credentials, query strings, fragments, page titles, referrers and arbitrary event metadata are discarded. Previously retained database records must be reviewed and redacted under the institution’s approved retention and incident-evidence procedure; a software upgrade cannot retroactively erase every historical copy or backup.
 
 ---
 
 ## 3. Network & System Security
 
 ### 3.1 Cryptographic Transport
-- All API interactions between endpoints (Agent, Extension) and central servers enforce TLS 1.3 encryption.
-- Direct database connections utilize PostgreSQL SSL verification.
+- Managed endpoint clients require HTTPS for remote APIs; negotiated TLS versions depend on the approved server configuration. Enforce the required protocol version at the reverse proxy and verify it in staging.
+- Configure certificate-verified PostgreSQL TLS for remote database connections; deployment defaults alone do not establish verification.
 
 ### 3.2 Endpoint Privilege Separation
 - The Windows Service runs under the local `NT AUTHORITY\SYSTEM` account.
 - Configuration files (`appsettings.json`) holding API tokens are protected with restrictive Windows ACLs (`SYSTEM:F`, `Administrators:F`), preventing unprivileged student accounts from reading credentials.
 
 ### 3.3 Multi-Tenant Isolation
-- Strict database constraints guarantee that no school can view another institution's devices, learners, or telemetry.
+- Application query scopes and authorization are reinforced by composite database constraints. The optional non-owner request RLS role adds a database guard for operational learner/device records. Verify it in staging before enabling; it is not tenant-specific credentials or a substitute for authorization.
 - County officers possess designated read/audit scopes with detailed audit logging for every policy change.

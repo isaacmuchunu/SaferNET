@@ -368,10 +368,39 @@ if ($ForceInstallExtension) {
         $hadDeveloperTools = $previousEnrollment.had_developer_tools
         $previousDeveloperTools = $previousEnrollment.developer_tools
     }
+    # Keep managed Chrome using the operating-system resolver when its DNS has
+    # been redirected to SaferNET. Preserve the first administrator setting.
+    $previousDohMode = if ($chromeKey) { $chromeKey.GetValue('DnsOverHttpsMode', $null) } else { $null }
+    $hadDohMode = $null -ne $previousDohMode
+    $managedDoh = [bool]$ConfigureDns
+    if ($previousEnrollment -and $previousEnrollment.PSObject.Properties.Name -contains 'managed_doh' -and $previousEnrollment.managed_doh) {
+        $managedDoh = $true
+        $hadDohMode = $previousEnrollment.had_doh_mode
+        $previousDohMode = $previousEnrollment.doh_mode
+    }
+
+    @{ extension_id = $ExtensionId; had_developer_tools = $hadDeveloperTools; developer_tools = $previousDeveloperTools
+       managed_doh = $managedDoh; had_doh_mode = $hadDohMode; doh_mode = $previousDohMode } |
+        ConvertTo-Json | Set-Content -LiteralPath $browserEnrollmentPath
+    $backupAcl = [Security.AccessControl.FileSecurity]::new()
+    $backupAcl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-18', 'S-1-5-32-544')) {
+        $backupAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+            [Security.Principal.SecurityIdentifier]::new($sid),
+            [Security.AccessControl.FileSystemRights]::FullControl,
+            [Security.AccessControl.AccessControlType]::Allow))
+    }
+    Set-Acl -LiteralPath $browserEnrollmentPath -AclObject $backupAcl
+
     $currentDeveloperTools = if ($chromeKey) { $chromeKey.GetValue('DeveloperToolsAvailability', $null) } else { $null }
     if ($currentDeveloperTools -ne 2) {
         if (-not (Test-Path -LiteralPath $chromePolicy)) { New-Item -Path $chromePolicy -Force | Out-Null }
         New-ItemProperty -Path $chromePolicy -Name DeveloperToolsAvailability -Value 0 -PropertyType DWord -Force | Out-Null
+    }
+
+    if ($managedDoh) {
+        if (-not (Test-Path -LiteralPath $chromePolicy)) { New-Item -Path $chromePolicy -Force | Out-Null }
+        New-ItemProperty -Path $chromePolicy -Name DnsOverHttpsMode -Value 'off' -PropertyType String -Force | Out-Null
     }
 
     $browserPolicy = "HKLM:\SOFTWARE\Policies\Google\Chrome\3rdparty\extensions\$ExtensionId\policy"
@@ -394,17 +423,7 @@ if ($ForceInstallExtension) {
         [Security.AccessControl.AccessControlType]::Allow))
     Set-Acl -LiteralPath $browserPolicy -AclObject $policyAcl
     Set-ForcedExtension -Id $ExtensionId -UpdateUrl $ExtensionUpdateUrl
-    @{ extension_id = $ExtensionId; had_developer_tools = $hadDeveloperTools; developer_tools = $previousDeveloperTools } |
-        ConvertTo-Json | Set-Content -LiteralPath $browserEnrollmentPath
-    $backupAcl = [Security.AccessControl.FileSecurity]::new()
-    $backupAcl.SetAccessRuleProtection($true, $false)
-    foreach ($sid in @('S-1-5-18', 'S-1-5-32-544')) {
-        $backupAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-            [Security.Principal.SecurityIdentifier]::new($sid),
-            [Security.AccessControl.FileSystemRights]::FullControl,
-            [Security.AccessControl.AccessControlType]::Allow))
-    }
-    Set-Acl -LiteralPath $browserEnrollmentPath -AclObject $backupAcl
+
 }
 
 Write-Host 'SAFERNET Endpoint Agent installed and running.'

@@ -107,6 +107,25 @@ class WebEventIngestionTest extends TestCase
         $this->assertDatabaseCount('web_events', 1);
     }
 
+    public function test_browsing_telemetry_retains_only_the_origin_and_policy_context(): void
+    {
+        Notification::fake();
+        [$user, $session, $category] = $this->attributedSession();
+        Sanctum::actingAs($user, ['telemetry:write']);
+
+        $this->postJson(route('api.v1.web-events.store'), $this->payload($session, $category, [
+            'url' => 'https://proxy.example/private/record?token=secret#personal',
+            'metadata' => ['page_title' => 'Sensitive page', 'referrer' => 'https://private.example'],
+        ]))->assertOk();
+
+        $this->assertDatabaseHas('web_events', [
+            'learner_session_id' => $session->id,
+            'url' => 'https://proxy.example',
+            'domain' => 'proxy.example',
+            'metadata' => null,
+        ]);
+    }
+
     /** @return array{User, LearnerSession, ContentCategory} */
     private function attributedSession(): array
     {

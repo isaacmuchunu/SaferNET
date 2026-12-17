@@ -12,7 +12,7 @@
 <p align="center">
   <a href="docs/architecture.md"><img src="https://img.shields.io/badge/Architecture-Dual--Layer-blue.svg" alt="Dual-Layer Filtering"></a>
   <a href="docs/security-and-compliance.md"><img src="https://img.shields.io/badge/Compliance-KDPA%202019-teal.svg" alt="KDPA 2019"></a>
-  <a href="docs/testing.md"><img src="https://img.shields.io/badge/Tests-56%20Agent%20%7C%20144%20Backend-brightgreen.svg" alt="Tests Passing"></a>
+  <a href="docs/testing.md"><img src="https://img.shields.io/badge/CI-See%20GitHub%20Actions-blue.svg" alt="CI validation instructions"></a>
   <a href="docs/deployment.md"><img src="https://img.shields.io/badge/Platform-Windows%20%26%20Chromium-orange.svg" alt="Supported Platforms"></a>
 </p>
 
@@ -24,7 +24,7 @@
 
 Rather than relying purely on browser extensions (which students can easily bypass by launching alternate browsers or terminal commands) or pure DNS gateways (which cannot inspect full URLs, enforce search engine SafeSearch, or track individual student sessions), SaferNET delivers a **coordinated dual-layer defense-in-depth architecture**:
 
-1. **OS-Level Windows DNS Agent**: An unattended .NET 10 Windows Service bound to `127.0.0.1:53` that blocks harmful domains at the socket level across all browsers and native programs.
+1. **OS-Level Windows DNS Agent**: An unattended .NET 10 Windows Service bound to `127.0.0.1:53` that filters domain lookups routed through the configured local resolver.
 2. **Browser Extension (SaferNET Shield)**: A Manifest V3 extension providing hardware-accelerated Declarative Net Request (DNR) rules, forced SafeSearch, offline telemetry buffering, and learner PIN authentication.
 3. **Central Governance Platform & Officer Portal**: A Laravel 13 & React 19 web application providing multi-tenant school administration, county-wide policy authoring, automated AI domain triage, incident investigation, and audit trails.
 
@@ -41,6 +41,7 @@ Comprehensive documentation is available in the [`docs/`](docs/) directory:
 | 🛡️ **[SaferNET Shield Extension](docs/extension.md)** | Manifest V3 implementation, DNR dynamic rules, SafeSearch enforcement, and PIN session management. |
 | 🚀 **[Deployment & Operations Guide](docs/deployment.md)** | Step-by-step production rollout, school onboarding, workstation provisioning, and disaster recovery. |
 | 🔒 **[Security, Privacy & Compliance](docs/security-and-compliance.md)** | KDPA 2019 compliance, child data protection, bcrypt PIN hashing, and zero-log audit policies. |
+| 📊 **[Staging Load Testing](docs/load-testing.md)** | Synthetic dataset, bounded load harness and evidence capture. |
 | 🧪 **[Testing & Quality Assurance](docs/testing.md)** | Instructions for executing PHP, frontend/extension, and .NET agent test suites. |
 | 📡 **[API Reference](docs/api-reference.md)** | REST API specification for client sync, telemetry ingestion, learner sessions, and domain review. |
 
@@ -48,8 +49,8 @@ Comprehensive documentation is available in the [`docs/`](docs/) directory:
 
 ## Key System Capabilities
 
-- **Sub-Millisecond DNS Filtering**: Local in-memory domain matching with parent-suffix hierarchy walks (`*.badsite.example`).
-- **Resilient Offline Protection**: Workstations persist encrypted/validated policy caches to disk (`%ProgramData%\SaferNET\policy.json`). If internet drops, workstations continue enforcing the latest policy without degradation.
+- **In-Memory DNS Filtering**: Local in-memory domain matching with parent-suffix hierarchy walks (`*.badsite.example`).
+- **Resilient Offline Protection**: Workstations persist ACL-protected policy caches to disk (`%ProgramData%\SaferNET\policy.json`). If internet drops, workstations continue enforcing the latest policy while the cached policy remains available; health may be degraded when it becomes stale.
 - **Learner PIN Authentication**: Students authenticate directly at the workstation (`POST /api/v1/extension/sign-in`) with brute-force lockout protections, accurately attributing telemetry without teacher overhead.
 - **Classroom Live Focus Mode**: Teachers can instantly lock laboratory workstations to specific learning domains or LMS portals during exams.
 - **Automated AI Domain Triage**: Newly discovered student browsing destinations are prioritized and classified using county safety models, presenting categorized recommendations to education officers.
@@ -132,3 +133,11 @@ npm run check
 ## License
 
 This software is developed for the **Kiambu County Directorate of Education**. All rights reserved.
+
+
+## Pilot acceptance
+
+See [Rollout acceptance](docs/pilot-acceptance.md) for the live-workstation,
+privacy, isolation and scale gates. A successful build is not a deployment
+authorization. Windows and managed Chrome are the supported client scope;
+there is no Android, iOS, Linux or macOS native agent in this repository.

@@ -8,10 +8,7 @@
   try {
     const pageData = {
       action: 'PAGE_VIEW_TELEMETRY',
-      url: window.location.href,
-      title: document.title,
-      domain: window.location.hostname,
-      referrer: document.referrer
+      url: window.location.origin
     };
     chrome.runtime.sendMessage(pageData).catch(() => {});
   } catch (e) {}

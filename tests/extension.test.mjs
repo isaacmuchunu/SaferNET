@@ -104,3 +104,55 @@ test('allowlist precedence covers exact matches and parent/child combinations', 
   assert.equal(w.run("policyBlocks('https://lessons.example.com/', {blocked_domains:['example.com'],allowed_domains:['lessons.example.com']})"), false);
   assert.equal(w.run("policyBlocks('https://ads.example.com/', {blocked_domains:['example.com'],allowed_domains:['lessons.example.com']})"), true);
 });
+
+
+test('compiler contract accepts Google, Bing and YouTube restricted-mode rules together', async () => {
+  const w = worker();
+  const response = policy();
+  // Mirrors the three reserved system rules in BrowserPolicyCompiler.
+  response.dnr_rules = [
+    { id: 1, priority: 10, action: { type: 'redirect', redirect: { transform: { queryTransform: { addOrReplaceParams: [{ key: 'safe', value: 'active' }] } } } }, condition: { urlFilter: '||google.com/search', resourceTypes: ['main_frame'] } },
+    { id: 2, priority: 10, action: { type: 'redirect', redirect: { transform: { queryTransform: { addOrReplaceParams: [{ key: 'adlt', value: 'strict' }] } } } }, condition: { urlFilter: '||bing.com/search', resourceTypes: ['main_frame'] } },
+    { id: 3, priority: 10, action: { type: 'modifyHeaders', requestHeaders: [{ header: 'YouTube-Restrict', operation: 'set', value: 'Strict' }] }, condition: { requestDomains: ['youtube.com', 'www.youtube.com', 'm.youtube.com'], resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest'] } }
+  ];
+  w.response(response);
+  assert.equal((await w.run('syncPoliciesFromDatabase()')).success, true);
+  assert.equal(w.rules().length, 3);
+  assert.equal(w.rules()[2].action.type, 'modifyHeaders');
+});
+
+test('learner sign-in and sign-out use managed identity and never persist PINs', async () => {
+  const w = worker();
+  w.response({ session: { id: 42, learner_name: 'Test learner', started_at: '2026-10-14T10:00:00Z' } });
+  const result = await w.run("changeLearnerSession('sign-in', 'L-42', '1234')");
+  assert.equal(result.success, true);
+  assert.equal(w.state.learner_session_id, 42);
+  assert.equal(w.requests[0].url, 'https://school.test/api/v1/extension/sign-in');
+  assert.equal(JSON.parse(w.requests[0].options.body).learner_number, 'L-42');
+  assert.ok(!JSON.stringify(w.state).includes('1234'));
+  w.response({ ended: 1 });
+  assert.equal((await w.run("changeLearnerSession('sign-out')")).success, true);
+  assert.equal(w.state.learner_session_id, null);
+  assert.ok(w.requests.some(request => request.url.endsWith('/extension/sign-out')));
+});
+
+test('session control rejects messages from a content script', async () => {
+  const w = worker();
+  let result;
+  w.listeners.message({ action: 'LEARNER_SIGN_OUT' }, { url: 'https://lesson.test/' }, value => { result = value; });
+  assert.equal(result.success, false);
+  assert.equal(w.requests.length, 0);
+});
+
+test('new and previously queued telemetry contain only a site origin and no title or query', async () => {
+  const prior = { event: { event_uuid: 'legacy', learner_session_id: null, url: 'https://old.example/secret?key=private#fragment', domain: 'old.example', metadata: { page_title: 'Private' }, occurred_at: '2026-10-14T10:00:00Z' }, attempts: 0, next_attempt_at: Date.now() + 10000 };
+  const w = worker({ telemetry_queue: [prior] });
+  await w.run("queueTelemetry('https://lesson.test/private?token=secret#fragment')");
+  const queue = w.state.telemetry_queue;
+  assert.equal(queue.length, 2);
+  assert.equal(queue[0].event.url, 'https://old.example');
+  assert.equal(queue[1].event.url, 'https://lesson.test');
+  assert.equal(queue[0].event.metadata, null);
+  assert.equal(queue[1].event.metadata, null);
+  assert.ok(!JSON.stringify(queue).includes('secret'));
+});

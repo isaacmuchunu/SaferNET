@@ -37,8 +37,10 @@ php artisan key:generate
 
 # Configure database in .env, then run migrations and baseline seeds
 php artisan migrate --force
-php artisan db:seed --class=CountyDirectorSeeder --force
-php artisan db:seed --class=DefaultContentCategoriesSeeder --force
+php artisan db:seed --force
+php artisan db:seed --class=BlocklistSourceSeeder --force
+# Create the first CDE account with the built-in command:
+php artisan safernet:create-cde
 
 # Verify system health
 php artisan safernet:doctor
@@ -120,3 +122,12 @@ The scheduler automatically executes:
 - `safernet:expire-stale-components`: Flags devices as degraded/offline if heartbeats cease.
 - `safernet:sync-blocklists`: Syncs updated county blocklist definitions and feeds.
 - `safernet:triage-domains`: Runs AI classifier on unclassified browsing telemetry.
+
+
+## Production gates
+
+See [Pilot acceptance](pilot-acceptance.md) before activating real learner
+records. For the additional operational RLS guard, use the reviewed DBA
+provisioning script and enable `SAFERNET_POSTGRES_REQUEST_RLS` only after
+staging validation. Leave scheduled jobs and migration tasks on their approved
+maintenance connection. Never use demonstration seed accounts in production.

@@ -4,7 +4,7 @@
     "type": "project",
     "description": "Kiambu County K-12 web filtering and learner internet safety platform.",
     "keywords": ["laravel", "framework"],
-    "license": "MIT",
+    "license": "proprietary",
     "require": {
         "php": "^8.4",
         "ext-pdo_pgsql": "*",

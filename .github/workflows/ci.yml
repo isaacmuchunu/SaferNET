@@ -44,6 +44,7 @@ jobs:
       DB_DATABASE: safernet_testing
       DB_USERNAME: safernet_app
       DB_PASSWORD: safernet_ci_only
+      SAFERNET_RLS_TESTS: 1
 
     steps:
       - uses: actions/checkout@v4
@@ -58,6 +59,18 @@ jobs:
 
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      # The root-page feature test renders the real Blade/Vite entry point.
+      # Build here: artifacts from the independent frontend job are not shared.
+      - name: Build portal assets
+        run: |
+          npm ci
+          npm run build
 
       - name: Prepare the environment
         run: |

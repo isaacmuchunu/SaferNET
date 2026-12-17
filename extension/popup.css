@@ -102,3 +102,14 @@ body {
   background: var(--surface);
   color: var(--text);
 }
+
+
+.session-panel { border-top: 1px solid var(--border); padding: 12px 0; }
+.session-panel h4 { font-size: .85rem; margin-bottom: 6px; }
+.session-panel p { font-size: .75rem; color: var(--muted); margin: 6px 0; overflow-wrap: anywhere; }
+.session-panel form { display: grid; gap: 6px; margin-top: 10px; }
+.session-panel label { font-size: .75rem; color: var(--muted); }
+.session-panel input { min-width: 0; width: 100%; padding: 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+.session-panel .btn { width: 100%; margin-top: 6px; }
+.session-panel [hidden] { display: none; }
+.session-panel button:disabled { opacity: .6; cursor: wait; }

@@ -40,6 +40,7 @@ function Set-Acl {
 function Assert-Equal { param($Actual, $Expected, $Message) if ($Actual -cne $Expected) { throw "$Message (actual=$Actual expected=$Expected)" } }
 
 $ForceInstallExtension = $true
+$ConfigureDns = $true
 $ExtensionId = 'a' * 32
 $ExtensionUpdateUrl = 'https://clients2.google.com/service/update2/crx'
 $ApiBaseUrl = 'https://school.test/api/v1/'
@@ -55,11 +56,14 @@ $forceList = "$chrome\ExtensionInstallForcelist"
 foreach ($original in @($null, 0, 1, 2)) {
     $script:MockRegistry = @{ $chrome = @{ OtherPolicy = 'keep' } }
     if ($null -ne $original) { $script:MockRegistry[$chrome]['DeveloperToolsAvailability'] = $original }
+    $originalDoh = switch ($original) { 0 { 'off' } 1 { 'automatic' } 2 { 'secure' } default { $null } }
+    if ($null -ne $originalDoh) { $script:MockRegistry[$chrome]['DnsOverHttpsMode'] = $originalDoh }
     $script:MockFiles = @{}
     & ([scriptblock]::Create($installBlock.Clauses[0].Item2.Extent.Text.TrimStart('{').TrimEnd('}')))
     $expected = if ($original -eq 2) { 2 } else { 0 }
     Assert-Equal $script:MockRegistry[$chrome]['DeveloperToolsAvailability'] $expected 'Debugging policy'
     Assert-Equal $script:MockRegistry[$chrome]['OtherPolicy'] 'keep' 'Unrelated Chrome policy'
+    Assert-Equal $script:MockRegistry[$chrome]['DnsOverHttpsMode'] 'off' 'Managed Chrome uses system DNS'
     Assert-Equal $script:MockRegistry[$managedPolicy]['apiBaseUrl'] 'https://school.test/api/v1' 'API URL'
     Assert-Equal $script:MockRegistry[$managedPolicy]['device_id'] 7 'Device enrollment'
     Assert-Equal $script:MockRegistry[$managedPolicy]['workstation_id'] 'LAB-7' 'Workstation enrollment'
@@ -81,6 +85,11 @@ foreach ($original in @($null, 0, 1, 2)) {
     Assert-Equal $script:MockRegistry[$forceList]['2'] 'other-extension;update' 'Unrelated force-install entry'
     Assert-Equal $script:MockRegistry[$forceList].ContainsKey('1') $false 'Owned force-install entry removed'
     Assert-Equal $script:MockRegistry[$managedPolicy].ContainsKey('token') $false 'Managed token removed'
+    if ($null -eq $originalDoh) {
+        Assert-Equal $script:MockRegistry[$chrome].ContainsKey('DnsOverHttpsMode') $false 'Absent secure DNS policy restored'
+    } else {
+        Assert-Equal $script:MockRegistry[$chrome]['DnsOverHttpsMode'] $originalDoh 'Original secure DNS policy restored'
+    }
     if ($null -eq $original) {
         Assert-Equal $script:MockRegistry[$chrome].ContainsKey('DeveloperToolsAvailability') $false 'Absent debugging policy restored'
     } else {
