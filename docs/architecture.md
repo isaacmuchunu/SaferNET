@@ -5,7 +5,7 @@
 **SaferNET** is the centralized digital safeguarding, network filtering, and classroom management platform developed for the **Kiambu County Directorate of Education (CDE)**. It protects K–12 learners in primary and secondary schools across public and private educational computer laboratories from inappropriate, harmful, or illegal online content while maintaining real-time governance, transparent policy synchronization, and reliable auditing.
 
 The platform employs a **defense-in-depth, dual-layer filtering model**:
-1. **Operating System Layer (Windows DNS Filter Agent)**: An unattended .NET Windows service binding loopback UDP/TCP port 53. It enforces domain policies at the operating system level, capturing all network traffic regardless of which browser or native client is executed.
+1. **Operating System Layer (Windows DNS Filter Agent)**: An unattended .NET Windows service binding loopback UDP/TCP port 53. It enforces domain policies at the operating system level, handling DNS queries from applications that use the workstation’s configured system resolver. It does not capture all network traffic.
 2. **Browser Layer (SaferNET Shield Manifest V3 Extension)**: A Chrome / Chromium extension running Declarative Net Request (DNR) dynamic rule enforcement, local URL pattern inspection, forced SafeSearch enforcement, real-time classroom telemetry, learner PIN authentication, and focus mode locking.
 3. **Central Governance Layer (SaferNET Management Platform & Officer Portal)**: A high-performance Laravel 13 backend and React 19 single-page application enabling multi-tenant school administration, county-wide policy authoring, automated domain triage, incident investigation, and audit trails.
 

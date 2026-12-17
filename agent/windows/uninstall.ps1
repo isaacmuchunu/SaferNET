@@ -117,6 +117,14 @@ if (Test-Path -LiteralPath $browserEnrollment) {
         }
         $chromePolicy = 'HKLM:\SOFTWARE\Policies\Google\Chrome'
         $chromeKey = Get-Item -LiteralPath $chromePolicy -ErrorAction SilentlyContinue
+        $currentDoh = if ($chromeKey) { $chromeKey.GetValue('DnsOverHttpsMode', $null) } else { $null }
+        if ($currentDoh -ceq 'off' -and $enrollment.PSObject.Properties.Name -contains 'managed_doh' -and $enrollment.managed_doh) {
+            if ($enrollment.had_doh_mode) {
+                New-ItemProperty -Path $chromePolicy -Name DnsOverHttpsMode -Value $enrollment.doh_mode -PropertyType String -Force | Out-Null
+            } else {
+                Remove-ItemProperty -LiteralPath $chromePolicy -Name DnsOverHttpsMode -ErrorAction SilentlyContinue
+            }
+        }
         $current = if ($chromeKey) { $chromeKey.GetValue('DeveloperToolsAvailability', $null) } else { $null }
         if ($current -eq 0 -and $enrollment.PSObject.Properties.Name -contains 'had_developer_tools') {
             if ($enrollment.had_developer_tools) {
