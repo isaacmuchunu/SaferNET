@@ -104,3 +104,19 @@ test('allowlist precedence covers exact matches and parent/child combinations', 
   assert.equal(w.run("policyBlocks('https://lessons.example.com/', {blocked_domains:['example.com'],allowed_domains:['lessons.example.com']})"), false);
   assert.equal(w.run("policyBlocks('https://ads.example.com/', {blocked_domains:['example.com'],allowed_domains:['lessons.example.com']})"), true);
 });
+
+
+test('compiler contract accepts Google, Bing and YouTube restricted-mode rules together', async () => {
+  const w = worker();
+  const response = policy();
+  // Mirrors the three reserved system rules in BrowserPolicyCompiler.
+  response.dnr_rules = [
+    { id: 1, priority: 10, action: { type: 'redirect', redirect: { transform: { queryTransform: { addOrReplaceParams: [{ key: 'safe', value: 'active' }] } } } }, condition: { urlFilter: '||google.com/search', resourceTypes: ['main_frame'] } },
+    { id: 2, priority: 10, action: { type: 'redirect', redirect: { transform: { queryTransform: { addOrReplaceParams: [{ key: 'adlt', value: 'strict' }] } } } }, condition: { urlFilter: '||bing.com/search', resourceTypes: ['main_frame'] } },
+    { id: 3, priority: 10, action: { type: 'modifyHeaders', requestHeaders: [{ header: 'YouTube-Restrict', operation: 'set', value: 'Strict' }] }, condition: { requestDomains: ['youtube.com', 'www.youtube.com', 'm.youtube.com'], resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest'] } }
+  ];
+  w.response(response);
+  assert.equal((await w.run('syncPoliciesFromDatabase()')).success, true);
+  assert.equal(w.rules().length, 3);
+  assert.equal(w.rules()[2].action.type, 'modifyHeaders');
+});
